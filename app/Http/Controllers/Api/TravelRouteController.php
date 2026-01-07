@@ -5,19 +5,56 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\TravelRoute;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class TravelRouteController extends Controller
 {
-    // Lihat semua rute
-    public function index()
+    /**
+     * Menampilkan daftar rute dengan fitur Pencarian & Filter
+     */
+    public function index(Request $request)
     {
-        return response()->json(TravelRoute::all(), 200);
+        $query = TravelRoute::query();
+
+        // 1. Filter Kota (Asal & Tujuan)
+        if ($request->has('asal')) {
+            $query->where('asal', 'like', '%' . $request->asal . '%');
+        }
+        if ($request->has('tujuan')) {
+            $query->where('tujuan', 'like', '%' . $request->tujuan . '%');
+        }
+
+        // 2. Filter Tanggal Keberangkatan (Format: YYYY-MM-DD)
+        if ($request->has('tanggal')) {
+            $query->whereDate('waktu_keberangkatan', $request->tanggal);
+        }
+
+        // 3. Urutan Harga (asc = termurah, desc = termahal)
+        if ($request->sort_price == 'asc') {
+            $query->orderBy('harga', 'asc');
+        } elseif ($request->sort_price == 'desc') {
+            $query->orderBy('harga', 'desc');
+        } else {
+            // Urutan default: waktu terdekat
+            $query->orderBy('waktu_keberangkatan', 'asc');
+        }
+
+        $routes = $query->get();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data rute berhasil diambil',
+            'count' => $routes->count(),
+            'data' => $routes
+        ], 200);
     }
 
-    // Tambah rute baru
+    /**
+     * Menambah rute baru
+     */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'asal' => 'required|string',
             'tujuan' => 'required|string',
             'waktu_keberangkatan' => 'required|date',
@@ -25,35 +62,76 @@ class TravelRouteController extends Controller
             'kapasitas' => 'required|integer',
         ]);
 
-        $route = TravelRoute::create($validated);
-        return response()->json(['message' => 'Rute berhasil ditambah', 'data' => $route], 201);
+        if ($validator->fails()) {
+            return response()->json($validator->errors(), 400);
+        }
+
+        // Menggunakan mass assignment sesuai model $fillable
+        $route = TravelRoute::create($request->all());
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Rute berhasil ditambahkan',
+            'data' => $route
+        ], 201);
     }
 
-    // Lihat detail satu rute
+    /**
+     * Menampilkan detail satu rute
+     */
     public function show($id)
     {
         $route = TravelRoute::find($id);
-        if (!$route) return response()->json(['message' => 'Rute tidak ditemukan'], 404);
-        return response()->json($route, 200);
+
+        if (!$route) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Rute tidak ditemukan'
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $route
+        ], 200);
     }
 
-    // Update rute
+    /**
+     * Memperbarui rute
+     */
     public function update(Request $request, $id)
     {
         $route = TravelRoute::find($id);
-        if (!$route) return response()->json(['message' => 'Rute tidak ditemukan'], 404);
+
+        if (!$route) {
+            return response()->json(['message' => 'Rute tidak ditemukan'], 404);
+        }
 
         $route->update($request->all());
-        return response()->json(['message' => 'Rute berhasil diperbarui', 'data' => $route], 200);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Rute berhasil diperbarui',
+            'data' => $route
+        ], 200);
     }
 
-    // Hapus rute
+    /**
+     * Menghapus rute
+     */
     public function destroy($id)
     {
         $route = TravelRoute::find($id);
-        if (!$route) return response()->json(['message' => 'Rute tidak ditemukan'], 404);
+
+        if (!$route) {
+            return response()->json(['message' => 'Rute tidak ditemukan'], 404);
+        }
 
         $route->delete();
-        return response()->json(['message' => 'Rute berhasil dihapus'], 200);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Rute berhasil dihapus'
+        ], 200);
     }
 }
